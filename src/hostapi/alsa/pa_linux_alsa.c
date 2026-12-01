@@ -3506,7 +3506,7 @@ static PaError PaAlsaStream_HandleXrun( PaAlsaStream *self )
                     PA_DEBUG(( "%s: [capture] non-MMAP-PCM failed recovering from XRUN, will restart Alsa\n", __FUNCTION__ ));
                     ++ restartAlsa; /* did not manage to recover */
                 }
-                else if( !self->pcmsSynced && !restartAlsa &&
+                else if( !restartAlsa &&
                          alsa_snd_pcm_state( self->capture.pcm ) == SND_PCM_STATE_PREPARED )
                 {
                     /* alsa_snd_pcm_recover() did not start capture. See PR: #1194 Bug: #1195 */
