@@ -249,6 +249,11 @@ Note that on Linux, you will need to install additional audio developer packages
 - `libasound2-dev` for ALSA
 - `libjack-dev` for JACK
 
+On openSUSE, the equivalent developer packages are:
+
+- `alsa-devel` for ALSA
+- `libjack-devel` for JACK
+
 TODO: Add PulseAudio developer packages.
 
 Notice that OSS is excluded here. Audio devices will not show up under OSS on most modern Linux distributions, which can confuse end-users.
