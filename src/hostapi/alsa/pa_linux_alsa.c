@@ -3509,10 +3509,7 @@ static PaError PaAlsaStream_HandleXrun( PaAlsaStream *self )
                 else if( !self->pcmsSynced && !restartAlsa &&
                          alsa_snd_pcm_state( self->capture.pcm ) == SND_PCM_STATE_PREPARED )
                 {
-                    /* Recovery prepares the PCM, but polling cannot start capture.
-                     * Linked PCMs follow playback startup; a pending full restart
-                     * will start capture through AlsaStart instead.
-                     */
+                    /* alsa_snd_pcm_recover() did not start capture. See PR: #1194 Bug: #1195 */
                     if( alsa_snd_pcm_start( self->capture.pcm ) < 0 )
                     {
                         PA_DEBUG(( "%s: [capture] recovered PCM failed to start, will restart Alsa\n", __FUNCTION__ ));
