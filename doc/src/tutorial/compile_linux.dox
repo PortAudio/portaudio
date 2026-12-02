@@ -12,6 +12,12 @@ The PortAudio configure script will look for the ALSA SDK. You can install the A
 sudo apt-get install libasound-dev
 @endcode
 
+On openSUSE, use:
+
+@code
+sudo zypper install alsa-devel
+@endcode
+
 You might need to use yum, or some other package manager, instead of apt-get on your machine.
 If you do not install ALSA then you might get a message when testing that says you have no audio devices.
 

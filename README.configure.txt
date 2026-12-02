@@ -8,6 +8,9 @@ testing and checking in your changes. I run this command on Linux.
 If you do not have autoreconf then do:
    sudo apt-get install autoconf
 
+On openSUSE, do:
+   sudo zypper install autoconf
+
 If you get error like "possibly undefined macro: AC_LIBTOOL_WIN32_DLL"
 then you try installing some more packages and then try again.
 
@@ -15,6 +18,12 @@ then you try installing some more packages and then try again.
    sudo apt-get install pkg-config
    sudo apt-get install libtool
    autoreconf -if
+
+On openSUSE, do:
+
+   sudo zypper install gcc gcc-c++ make
+   sudo zypper install pkg-config
+   sudo zypper install libtool
 
 Then test a build by doing:
    
