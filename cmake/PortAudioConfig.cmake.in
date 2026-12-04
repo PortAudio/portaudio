@@ -18,3 +18,8 @@ endif()
 if(@PA_USE_ALSA@)
   find_dependency(ALSA)
 endif()
+
+# PA_USE_PULSEAUDIO
+if(@PA_USE_PULSEAUDIO@)
+  find_dependency(PulseAudio)
+endif()
