@@ -949,8 +949,8 @@ static void Terminate( struct PaUtilHostApiRepresentation *hostApi )
  * traits like max channels, suitable default latencies and default sample rate. Upon error, max channels is set to zero,
  * and a suitable result returned. The device is closed before returning.
  */
-static PaError GropeDevice( snd_pcm_t* pcm, int isPlug, StreamDirection mode, int openBlocking,
-        PaAlsaDeviceInfo* devInfo )
+static PaError GropeDevice( snd_pcm_t* pcm, int isPlug, int isPipeWire, StreamDirection mode,
+        int openBlocking, PaAlsaDeviceInfo* devInfo )
 {
     PaError result = paNoError;
     snd_pcm_hw_params_t *hwParams;
@@ -1045,11 +1045,17 @@ static PaError GropeDevice( snd_pcm_t* pcm, int isPlug, StreamDirection mode, in
         goto error;
     }
 
-    /* XXX: Limit to sensible number (ALSA plugins accept a crazy amount of channels)? */
-    if( isPlug && maxChans > 128 )
+    /* Limit plugin channels to 64 for PipeWire (SPA_AUDIO_MAX_CHANNELS is 64)
+     * and 128 for other ALSA plugins (plugins can accept a crazy amount of channels).
+     */
+    if( isPlug )
     {
-        maxChans = 128;
-        PA_DEBUG(( "%s: Limiting number of plugin channels to %u\n", __FUNCTION__, maxChans ));
+        const unsigned int maxPluginChans = isPipeWire ? 64 : 128;
+        if( maxChans > maxPluginChans )
+        {
+            maxChans = maxPluginChans;
+            PA_DEBUG(( "%s: Limiting number of plugin channels to %u\n", __FUNCTION__, maxChans ));
+        }
     }
 
     /* TWEAKME:
@@ -1133,44 +1139,45 @@ typedef struct
     int isPlug;
     int hasPlayback;
     int hasCapture;
+    int isPipeWire;
 } HwDevInfo;
 
 
 HwDevInfo predefinedNames[] = {
-    { "center_lfe", NULL, 0, 1, 0 },
+    { "center_lfe", NULL, 0, 1, 0, 0 },
 /* { "default", NULL, 0, 1, 1 }, */
-    { "dmix", NULL, 0, 1, 0 },
+    { "dmix", NULL, 0, 1, 0, 0 },
 /* { "dpl", NULL, 0, 1, 0 }, */
 /* { "dsnoop", NULL, 0, 0, 1 }, */
-    { "front", NULL, 0, 1, 0 },
-    { "iec958", NULL, 0, 1, 0 },
+    { "front", NULL, 0, 1, 0, 0 },
+    { "iec958", NULL, 0, 1, 0, 0 },
 /* { "modem", NULL, 0, 1, 0 }, */
-    { "rear", NULL, 0, 1, 0 },
-    { "side", NULL, 0, 1, 0 },
+    { "rear", NULL, 0, 1, 0, 0 },
+    { "side", NULL, 0, 1, 0, 0 },
 /*     { "spdif", NULL, 0, 0, 0 }, */
-    { "surround40", NULL, 0, 1, 0 },
-    { "surround41", NULL, 0, 1, 0 },
-    { "surround50", NULL, 0, 1, 0 },
-    { "surround51", NULL, 0, 1, 0 },
-    { "surround71", NULL, 0, 1, 0 },
+    { "surround40", NULL, 0, 1, 0, 0 },
+    { "surround41", NULL, 0, 1, 0, 0 },
+    { "surround50", NULL, 0, 1, 0, 0 },
+    { "surround51", NULL, 0, 1, 0, 0 },
+    { "surround71", NULL, 0, 1, 0, 0 },
 
-    { "AndroidPlayback_Earpiece_normal",         NULL, 0, 1, 0 },
-    { "AndroidPlayback_Speaker_normal",          NULL, 0, 1, 0 },
-    { "AndroidPlayback_Bluetooth_normal",        NULL, 0, 1, 0 },
-    { "AndroidPlayback_Headset_normal",          NULL, 0, 1, 0 },
-    { "AndroidPlayback_Speaker_Headset_normal",  NULL, 0, 1, 0 },
-    { "AndroidPlayback_Bluetooth-A2DP_normal",   NULL, 0, 1, 0 },
-    { "AndroidPlayback_ExtraDockSpeaker_normal", NULL, 0, 1, 0 },
-    { "AndroidPlayback_TvOut_normal",            NULL, 0, 1, 0 },
+    { "AndroidPlayback_Earpiece_normal",         NULL, 0, 1, 0, 0 },
+    { "AndroidPlayback_Speaker_normal",          NULL, 0, 1, 0, 0 },
+    { "AndroidPlayback_Bluetooth_normal",        NULL, 0, 1, 0, 0 },
+    { "AndroidPlayback_Headset_normal",          NULL, 0, 1, 0, 0 },
+    { "AndroidPlayback_Speaker_Headset_normal",  NULL, 0, 1, 0, 0 },
+    { "AndroidPlayback_Bluetooth-A2DP_normal",   NULL, 0, 1, 0, 0 },
+    { "AndroidPlayback_ExtraDockSpeaker_normal", NULL, 0, 1, 0, 0 },
+    { "AndroidPlayback_TvOut_normal",            NULL, 0, 1, 0, 0 },
 
-    { "AndroidRecord_Microphone",                NULL, 0, 0, 1 },
-    { "AndroidRecord_Earpiece_normal",           NULL, 0, 0, 1 },
-    { "AndroidRecord_Speaker_normal",            NULL, 0, 0, 1 },
-    { "AndroidRecord_Headset_normal",            NULL, 0, 0, 1 },
-    { "AndroidRecord_Bluetooth_normal",          NULL, 0, 0, 1 },
-    { "AndroidRecord_Speaker_Headset_normal",    NULL, 0, 0, 1 },
+    { "AndroidRecord_Microphone",                NULL, 0, 0, 1, 0 },
+    { "AndroidRecord_Earpiece_normal",           NULL, 0, 0, 1, 0 },
+    { "AndroidRecord_Speaker_normal",            NULL, 0, 0, 1, 0 },
+    { "AndroidRecord_Headset_normal",            NULL, 0, 0, 1, 0 },
+    { "AndroidRecord_Bluetooth_normal",          NULL, 0, 0, 1, 0 },
+    { "AndroidRecord_Speaker_Headset_normal",    NULL, 0, 0, 1, 0 },
 
-    { NULL, NULL, 0, 1, 0 }
+    { NULL, NULL, 0, 1, 0, 0 }
 };
 
 static const HwDevInfo *FindDeviceName( const char *name )
@@ -1314,7 +1321,8 @@ static PaError FillInDevInfo( PaAlsaHostApiRepresentation *alsaApi, HwDevInfo* d
     if( deviceHwInfo->hasCapture &&
         OpenPcm( &pcm, deviceHwInfo->alsaName, SND_PCM_STREAM_CAPTURE, blocking, 0 ) >= 0 )
     {
-        if( GropeDevice( pcm, deviceHwInfo->isPlug, StreamDirection_In, blocking, devInfo ) != paNoError )
+        if( GropeDevice( pcm, deviceHwInfo->isPlug, deviceHwInfo->isPipeWire, StreamDirection_In,
+                blocking, devInfo ) != paNoError )
         {
             /* Error */
             PA_DEBUG(( "%s: Failed groping %s for capture\n", __FUNCTION__, deviceHwInfo->alsaName ));
@@ -1326,7 +1334,8 @@ static PaError FillInDevInfo( PaAlsaHostApiRepresentation *alsaApi, HwDevInfo* d
     if( deviceHwInfo->hasPlayback &&
         OpenPcm( &pcm, deviceHwInfo->alsaName, SND_PCM_STREAM_PLAYBACK, blocking, 0 ) >= 0 )
     {
-        if( GropeDevice( pcm, deviceHwInfo->isPlug, StreamDirection_Out, blocking, devInfo ) != paNoError )
+        if( GropeDevice( pcm, deviceHwInfo->isPlug, deviceHwInfo->isPipeWire, StreamDirection_Out,
+                blocking, devInfo ) != paNoError )
         {
             /* Error */
             PA_DEBUG(( "%s: Failed groping %s for playback\n", __FUNCTION__, deviceHwInfo->alsaName ));
@@ -1492,6 +1501,7 @@ static PaError BuildDeviceList( PaAlsaHostApiRepresentation *alsaApi )
             hwDevInfos[ numDeviceNames - 1 ].isPlug = usePlughw;
             hwDevInfos[ numDeviceNames - 1 ].hasPlayback = hasPlayback;
             hwDevInfos[ numDeviceNames - 1 ].hasCapture = hasCapture;
+            hwDevInfos[ numDeviceNames - 1 ].isPipeWire = 0;
         }
         alsa_snd_ctl_close( ctl );
     }
@@ -1556,6 +1566,7 @@ static PaError BuildDeviceList( PaAlsaHostApiRepresentation *alsaApi )
             hwDevInfos[numDeviceNames - 1].alsaName = alsaDeviceName;
             hwDevInfos[numDeviceNames - 1].name     = deviceName;
             hwDevInfos[numDeviceNames - 1].isPlug   = 1;
+            hwDevInfos[numDeviceNames - 1].isPipeWire = ( tpStr != NULL && strcmp( tpStr, "pipewire" ) == 0 );
 
             if( predefined )
             {
