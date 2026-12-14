@@ -78,6 +78,7 @@ if(ASIO_ROOT)
       "${ASIO_ROOT}/host/pc/patched_asiolist.cpp"
     )
     target_include_directories(ASIO::host INTERFACE
+      "${ASIO_ROOT}"
       "${ASIO_ROOT}/common"
       "${ASIO_ROOT}/host"
       "${ASIO_ROOT}/host/pc"
