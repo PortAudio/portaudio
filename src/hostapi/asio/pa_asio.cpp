@@ -200,10 +200,10 @@ static int BlockingIoPaCallback(const void                     *inputBuffer    ,
 
 /* our ASIO callback functions */
 
-static void bufferSwitch(long index, ASIOBool processNow);
-static ASIOTime *bufferSwitchTimeInfo(ASIOTime *timeInfo, long index, ASIOBool processNow);
+static void bufferSwitch(ASIOInt32 index, ASIOBool processNow);
+static ASIOTime *bufferSwitchTimeInfo(ASIOTime *timeInfo, ASIOInt32 index, ASIOBool processNow);
 static void sampleRateChanged(ASIOSampleRate sRate);
-static long asioMessages(long selector, long value, void* message, double* opt);
+static ASIOInt32 asioMessages(ASIOInt32 selector, ASIOInt32 value, void* message, double* opt);
 
 static ASIOCallbacks asioCallbacks_ =
     { bufferSwitch, sampleRateChanged, asioMessages, bufferSwitchTimeInfo };
@@ -264,8 +264,8 @@ static const char* PaAsio_GetAsioErrorText( ASIOError asioError )
 typedef struct PaAsioDriverInfo
 {
     ASIODriverInfo asioDriverInfo;
-    long inputChannelCount, outputChannelCount;
-    long bufferMinSize, bufferMaxSize, bufferPreferredSize, bufferGranularity;
+    ASIOInt32 inputChannelCount, outputChannelCount;
+    ASIOInt32 bufferMinSize, bufferMaxSize, bufferPreferredSize, bufferGranularity;
     bool postOutput;
 }
 PaAsioDriverInfo;
@@ -1597,7 +1597,7 @@ typedef struct PaAsioStream
 
     ASIOBufferInfo *asioBufferInfos;
     ASIOChannelInfo *asioChannelInfos;
-    long asioInputLatencyFrames, asioOutputLatencyFrames; // actual latencies returned by asio
+    ASIOInt32 asioInputLatencyFrames, asioOutputLatencyFrames; // actual latencies returned by asio
 
     long inputChannelCount, outputChannelCount;
     bool postOutput;
@@ -1897,7 +1897,7 @@ static bool IsUsingExternalClockSource()
     bool result = false;
     ASIOError asioError;
     ASIOClockSource clocks[32];
-    long numSources=32;
+    ASIOInt32 numSources=32;
 
     /* davidv: listing ASIO Clock sources. there is an ongoing investigation by
        me about whether or not to call ASIOSetSampleRate if an external Clock is
@@ -2854,7 +2854,7 @@ static PaError CloseStream( PaStream* s )
 }
 
 
-static void bufferSwitch(long index, ASIOBool directProcess)
+static void bufferSwitch(ASIOInt32 index, ASIOBool directProcess)
 {
 //TAKEN FROM THE ASIO SDK
 
@@ -2888,7 +2888,7 @@ static void bufferSwitch(long index, ASIOBool directProcess)
     #define ASIO64toDouble(a)  ((a).lo + (a).hi * twoRaisedTo32)
 #endif
 
-static ASIOTime *bufferSwitchTimeInfo( ASIOTime *timeInfo, long index, ASIOBool directProcess )
+static ASIOTime *bufferSwitchTimeInfo( ASIOTime *timeInfo, ASIOInt32 index, ASIOBool directProcess )
 {
     // the actual processing callback.
     // Beware that this is normally in a separate thread, hence be sure that
@@ -3184,7 +3184,7 @@ static void sampleRateChanged(ASIOSampleRate sRate)
     PA_DEBUG( ("sampleRateChanged : %d \n", sRate));
 }
 
-static long asioMessages(long selector, long value, void* message, double* opt)
+static ASIOInt32 asioMessages(ASIOInt32 selector, ASIOInt32 value, void* message, double* opt)
 {
 // TAKEN FROM THE ASIO SDK
     // currently the parameters "value", "message" and "opt" are not used.
