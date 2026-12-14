@@ -22,11 +22,14 @@ endif()
 
 file(GLOB HEADER_FILE
   "${CMAKE_CURRENT_BINARY_DIR}/asiosdk*/common/asio.h"
+  "${CMAKE_CURRENT_BINARY_DIR}/ASIOSDK*/common/asio.h"
   "${CMAKE_PREFIX_PATH}/asiosdk*/common/asio.h"
+  "${CMAKE_PREFIX_PATH}/ASIOSDK*/common/asio.h"
   # The old build systems before PortAudio 19.8 used to look for the ASIO SDK
   # in the same parent directory as the source code repository. This is no
   # longer advised or documented but kept for backwards compatibility.
   "${CMAKE_CURRENT_SOURCE_DIR}/../asiosdk*/common/asio.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../ASIOSDK*/common/asio.h"
 )
 if(NOT EXISTS "${HEADER_FILE}")
   # The file(ARCHIVE_EXTRACT) command was added in CMake 3.18, so if using an
@@ -50,7 +53,7 @@ if(NOT EXISTS "${HEADER_FILE}")
       file(ARCHIVE_EXTRACT INPUT "${f}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
   endforeach()
-  file(GLOB HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/asiosdk*/common/asio.h")
+  file(GLOB HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/asiosdk*/common/asio.h" "${CMAKE_CURRENT_BINARY_DIR}/ASIOSDK*/common/asio.h")
 endif()
 
 get_filename_component(HEADER_DIR "${HEADER_FILE}" DIRECTORY)
