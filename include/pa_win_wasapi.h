@@ -295,15 +295,18 @@ PaWasapiStreamCategory;
 /** Stream option.
    Note:
     - values are equal to WASAPI AUDCLNT_STREAMOPTIONS enum
+    - values are bitmask and can be combined using bitwise operators (such as | and |=)
     - supported since Windows 8.1, noop on earlier versions
 
  @version Available as of 19.6.0
 */
 typedef enum PaWasapiStreamOption
 {
-    eStreamOptionNone        = 0, //!< default
-    eStreamOptionRaw         = 1, //!< bypass WASAPI Audio Engine DSP effects, supported since Windows 8.1
-    eStreamOptionMatchFormat = 2  //!< force WASAPI Audio Engine into a stream format, supported since Windows 10
+    eStreamOptionNone               = 0x00000000, //!< default (AUDCLNT_STREAMOPTIONS_NONE)
+    eStreamOptionRaw                = 0x00000001, //!< bypass WASAPI Audio Engine DSP effects, supported since Windows 8.1 (AUDCLNT_STREAMOPTIONS_RAW)
+    eStreamOptionMatchFormat        = 0x00000002, //!< force WASAPI Audio Engine into a stream format, supported since Windows 10 (AUDCLNT_STREAMOPTIONS_MATCH_FORMAT)
+    eStreamOptionAmbisonics         = 0x00000004, //!< enable ambisonics audio stream option (AUDCLNT_STREAMOPTIONS_AMBISONICS)
+    eStreamOptionPostVolumeLoopback = 0x00000008  //!< tap loopback stream after volume and/or mute adjustments (AUDCLNT_STREAMOPTIONS_POST_VOLUME_LOOPBACK)
 }
 PaWasapiStreamOption;
 
