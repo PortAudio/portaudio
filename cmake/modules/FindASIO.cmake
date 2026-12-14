@@ -16,17 +16,22 @@ module may serve as a useful start but you will need to modify it.
 
 #]=======================================================================]
 
+include(CMakePushCheckState)
+
 if(NOT WIN32)
   message(FATAL_ERROR "ASIO is only supported on Windows.")
 endif()
 
 file(GLOB HEADER_FILE
   "${CMAKE_CURRENT_BINARY_DIR}/asiosdk*/common/asio.h"
+  "${CMAKE_CURRENT_BINARY_DIR}/ASIOSDK*/common/asio.h"
   "${CMAKE_PREFIX_PATH}/asiosdk*/common/asio.h"
+  "${CMAKE_PREFIX_PATH}/ASIOSDK*/common/asio.h"
   # The old build systems before PortAudio 19.8 used to look for the ASIO SDK
   # in the same parent directory as the source code repository. This is no
   # longer advised or documented but kept for backwards compatibility.
   "${CMAKE_CURRENT_SOURCE_DIR}/../asiosdk*/common/asio.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../ASIOSDK*/common/asio.h"
 )
 if(NOT EXISTS "${HEADER_FILE}")
   # The file(ARCHIVE_EXTRACT) command was added in CMake 3.18, so if using an
@@ -50,7 +55,7 @@ if(NOT EXISTS "${HEADER_FILE}")
       file(ARCHIVE_EXTRACT INPUT "${f}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
   endforeach()
-  file(GLOB HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/asiosdk*/common/asio.h")
+  file(GLOB HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/asiosdk*/common/asio.h" "${CMAKE_CURRENT_BINARY_DIR}/ASIOSDK*/common/asio.h")
 endif()
 
 get_filename_component(HEADER_DIR "${HEADER_FILE}" DIRECTORY)
@@ -68,13 +73,25 @@ if(ASIO_ROOT)
       file(WRITE "${ASIO_ROOT}/host/pc/patched_asiolist.cpp" "${FILE_CONTENTS}")
       message(STATUS "Done patching asiolist.cpp into patched_asiolist.cpp")
     endif()
+
+    cmake_push_check_state()
+    set(CMAKE_REQUIRED_INCLUDES "${ASIO_ROOT};${ASIO_ROOT}/common")
+    set(CMAKE_EXTRA_INCLUDE_FILES asio.h)
+    check_type_size("ASIOInt32" HAVE_ASIOINT32 LANGUAGE CXX)
+    cmake_pop_check_state()
+
+
     add_library(ASIO::host INTERFACE IMPORTED)
     target_sources(ASIO::host INTERFACE
       "${ASIO_ROOT}/common/asio.cpp"
       "${ASIO_ROOT}/host/asiodrivers.cpp"
       "${ASIO_ROOT}/host/pc/patched_asiolist.cpp"
     )
+    if(NOT HAVE_ASIOINT32)
+      target_compile_definitions(ASIO::host INTERFACE -DNEED_ASIOINT32=1)
+    endif()
     target_include_directories(ASIO::host INTERFACE
+      "${ASIO_ROOT}"
       "${ASIO_ROOT}/common"
       "${ASIO_ROOT}/host"
       "${ASIO_ROOT}/host/pc"

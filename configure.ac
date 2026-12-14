@@ -125,6 +125,12 @@ AC_PROG_CC
 dnl ASIO and CXX bindings need a C++ compiler
 if [[ "$with_asio" = "yes" ] || [ "$enable_cxx" = "yes" ]] ; then
        AC_PROG_CXX
+       AC_LANG_PUSH([C++])
+       tmp_cppflags="${CPPFLAGS}"
+       CPPFLAGS="${CPPFLAGS} -I${with_asiodir} -I${with_asiodir}/common -I${with_asiodir}/host -I${with_asiodir}/host/pc"
+       AC_CHECK_TYPES([ASIOInt32], [need_asioint32=0], [need_asioint32=1], [[#include "asio.h"]])
+       CPPFLAGS="${tmp_cppflags}"
+       AC_LANG_POP([C++])
 fi
 
 LT_INIT(win32-dll)
@@ -305,7 +311,7 @@ case "${host_os}" in
             add_objects src/hostapi/asio/pa_asio.o src/common/pa_ringbuffer.o src/os/win/pa_win_hostapis.o src/os/win/pa_win_util.o src/os/win/pa_win_version.o src/os/win/pa_win_coinitialize.o src/hostapi/asio/iasiothiscallresolver.o $ASIODIR/common/asio.o $ASIODIR/host/asiodrivers.o $ASIODIR/host/pc/asiolist.o
             LIBS="${LIBS} -lwinmm -lm -lole32 -luuid"
             DLL_LIBS="${DLL_LIBS} -lwinmm -lm -lole32 -luuid"
-            CFLAGS="$CFLAGS -ffast-math -fomit-frame-pointer -I\$(top_srcdir)/src/hostapi/asio -I$ASIODIR/host/pc -I$ASIODIR/common -I$ASIODIR/host -UPA_USE_ASIO -DPA_USE_ASIO=1 -DWINDOWS"
+            CFLAGS="$CFLAGS -ffast-math -fomit-frame-pointer -I\$(top_srcdir)/src/hostapi/asio -I$ASIODIR/host/pc -I$ASIODIR/common -I$ASIODIR/host -I$ASIODIR -UPA_USE_ASIO -DPA_USE_ASIO=1 -DNEED_ASIOINT32=${need_asioint32} -DWINDOWS"
             INCLUDES="$INCLUDES pa_asio.h"
 
             dnl Setting the windows version flags below resolves a conflict between Interlocked*
