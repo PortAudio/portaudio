@@ -16,6 +16,8 @@ module may serve as a useful start but you will need to modify it.
 
 #]=======================================================================]
 
+include(CMakePushCheckState)
+
 if(NOT WIN32)
   message(FATAL_ERROR "ASIO is only supported on Windows.")
 endif()
@@ -71,12 +73,23 @@ if(ASIO_ROOT)
       file(WRITE "${ASIO_ROOT}/host/pc/patched_asiolist.cpp" "${FILE_CONTENTS}")
       message(STATUS "Done patching asiolist.cpp into patched_asiolist.cpp")
     endif()
+
+    cmake_push_check_state()
+    set(CMAKE_REQUIRED_INCLUDES "${ASIO_ROOT};${ASIO_ROOT}/common")
+    set(CMAKE_EXTRA_INCLUDE_FILES asio.h)
+    check_type_size("ASIOInt32" HAVE_ASIOINT32 LANGUAGE CXX)
+    cmake_pop_check_state()
+
+
     add_library(ASIO::host INTERFACE IMPORTED)
     target_sources(ASIO::host INTERFACE
       "${ASIO_ROOT}/common/asio.cpp"
       "${ASIO_ROOT}/host/asiodrivers.cpp"
       "${ASIO_ROOT}/host/pc/patched_asiolist.cpp"
     )
+    if(NOT HAVE_ASIOINT32)
+      target_compile_definitions(ASIO::host INTERFACE -DNEED_ASIOINT32=1)
+    endif()
     target_include_directories(ASIO::host INTERFACE
       "${ASIO_ROOT}"
       "${ASIO_ROOT}/common"
