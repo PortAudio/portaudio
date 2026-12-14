@@ -134,6 +134,10 @@
 #endif
 */
 
+#if NEED_ASIOINT32
+typedef long ASIOInt32;
+#endif
+
 
 /* winmm.lib is needed for timeGetTime() (this is in winmm.a if you're using gcc) */
 #if (defined(WIN32) && (defined(_MSC_VER) && (_MSC_VER >= 1200))) /* MSC version 6 and above */
