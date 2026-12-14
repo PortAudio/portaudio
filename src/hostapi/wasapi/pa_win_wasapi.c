@@ -306,9 +306,11 @@ typedef union _WAVEFORMATEXTENSIBLE_UNION
 
 #ifdef __IAudioClient2_INTERFACE_DEFINED__
 typedef enum _pa_AUDCLNT_STREAMOPTIONS {
-    pa_AUDCLNT_STREAMOPTIONS_NONE          = 0x00,
-    pa_AUDCLNT_STREAMOPTIONS_RAW           = 0x01,
-    pa_AUDCLNT_STREAMOPTIONS_MATCH_FORMAT  = 0x02
+    pa_AUDCLNT_STREAMOPTIONS_NONE                 = 0x00,
+    pa_AUDCLNT_STREAMOPTIONS_RAW                  = 0x01,
+    pa_AUDCLNT_STREAMOPTIONS_MATCH_FORMAT         = 0x02,
+    pa_AUDCLNT_STREAMOPTIONS_AMBISONICS           = 0x04,
+    pa_AUDCLNT_STREAMOPTIONS_POST_VOLUME_LOOPBACK = 0x08
 } pa_AUDCLNT_STREAMOPTIONS;
 typedef struct _pa_AudioClientProperties {
     UINT32                   cbSize;
@@ -1645,16 +1647,24 @@ static HRESULT ActivateAudioInterface(const PaWasapiDeviceInfo *deviceInfo, cons
         audioProps.cbSize     = sizeof(pa_AudioClientProperties);
         audioProps.bIsOffload = FALSE;
         audioProps.eCategory  = (AUDIO_STREAM_CATEGORY)streamInfo->streamCategory;
-        switch (streamInfo->streamOption)
+        audioProps.Options    = pa_AUDCLNT_STREAMOPTIONS_NONE;
+
+        if (PaWinUtil_GetOsVersion() >= paOsVersionWindows8_1Server2012R2)
         {
-        case eStreamOptionRaw:
-            if (PaWinUtil_GetOsVersion() >= paOsVersionWindows8_1Server2012R2)
-                audioProps.Options = pa_AUDCLNT_STREAMOPTIONS_RAW;
-            break;
-        case eStreamOptionMatchFormat:
+            if (streamInfo->streamOption & eStreamOptionRaw)
+                audioProps.Options = (pa_AUDCLNT_STREAMOPTIONS)((UINT32)audioProps.Options | pa_AUDCLNT_STREAMOPTIONS_RAW);
+
             if (PaWinUtil_GetOsVersion() >= paOsVersionWindows10Server2016)
-                audioProps.Options = pa_AUDCLNT_STREAMOPTIONS_MATCH_FORMAT;
-            break;
+            {
+                if (streamInfo->streamOption & eStreamOptionMatchFormat)
+                    audioProps.Options = (pa_AUDCLNT_STREAMOPTIONS)((UINT32)audioProps.Options | pa_AUDCLNT_STREAMOPTIONS_MATCH_FORMAT);
+
+                if (streamInfo->streamOption & eStreamOptionAmbisonics)
+                    audioProps.Options = (pa_AUDCLNT_STREAMOPTIONS)((UINT32)audioProps.Options | pa_AUDCLNT_STREAMOPTIONS_AMBISONICS);
+
+                if (streamInfo->streamOption & eStreamOptionPostVolumeLoopback)
+                    audioProps.Options = (pa_AUDCLNT_STREAMOPTIONS)((UINT32)audioProps.Options | pa_AUDCLNT_STREAMOPTIONS_POST_VOLUME_LOOPBACK);
+            }
         }
 
         if (FAILED(hr = IAudioClient2_SetClientProperties((IAudioClient2 *)(*client), (AudioClientProperties *)&audioProps)))
