@@ -267,6 +267,76 @@ static int _PaPulseaudio_WriteZero(PaPulseAudio_Stream *stream,
     return ret;
 }
 
+/* Make stream inactive and tell the client that it has finished */
+static void _PaPulseAudio_StreamFinished( PaPulseAudio_Stream *stream )
+{
+    stream->isActive = 0;
+
+    if( stream->streamRepresentation.streamFinishedCallback )
+    {
+        stream->streamRepresentation.streamFinishedCallback( stream->streamRepresentation.userData );
+    }
+}
+
+/* Everything that was written to output has been played */
+static void PaPulseAudio_StreamDrainedCb( pa_stream * s,
+                                          int success,
+                                          void *userdata )
+{
+    PaPulseAudio_Stream *stream = (PaPulseAudio_Stream *) userdata;
+
+    pa_operation_unref( stream->drainOperation );
+    stream->drainOperation = NULL;
+
+    _PaPulseAudio_StreamFinished( stream );
+
+    pa_threaded_mainloop_signal( stream->mainloop,
+                                 0 );
+}
+
+/* Stream callback has returned paComplete or paAbort and there is
+ * nothing left to write
+ */
+static int _PaPulseAudio_IsCallbackDone( PaPulseAudio_Stream *stream )
+{
+    return stream->callbackResult != paContinue
+           && PaUtil_IsBufferProcessorOutputEmpty( &stream->bufferProcessor );
+}
+
+/* End stream when stream callback is done. With paComplete stream stays
+ * active until output is played and with paAbort output is thrown away
+ */
+static void _PaPulseAudio_EndStream( PaPulseAudio_Stream *stream )
+{
+    pa_operation *flushOperation = NULL;
+
+    if( stream->outputStream )
+    {
+        if( stream->callbackResult == paAbort )
+        {
+            flushOperation = pa_stream_flush( stream->outputStream,
+                                              NULL,
+                                              NULL );
+
+            if( flushOperation )
+            {
+                pa_operation_unref( flushOperation );
+            }
+        }
+        else
+        {
+            stream->drainOperation = pa_stream_drain( stream->outputStream,
+                                                      PaPulseAudio_StreamDrainedCb,
+                                                      stream );
+        }
+    }
+
+    if( !stream->drainOperation )
+    {
+        _PaPulseAudio_StreamFinished( stream );
+    }
+}
+
 static int _PaPulseAudio_ProcessAudio(PaPulseAudio_Stream *stream,
                                       size_t length)
 {
@@ -278,10 +348,18 @@ static int _PaPulseAudio_ProcessAudio(PaPulseAudio_Stream *stream,
     int isOutputCb = 0;
     int isInputCb = 0;
     PaStreamCallbackTimeInfo timeInfo;
-    int ret = paContinue;
+    int ret = stream->callbackResult;
     void *bufferData = NULL;
     size_t pulseaudioOutputWritten = 0;
     size_t pulseaudioLength = length;
+
+    /* Nothing can be written after the end, not even silence,
+     * or stream never drains
+     */
+    if( _PaPulseAudio_IsCallbackDone( stream ) )
+    {
+        return ret;
+    }
 
     /* If there is no specified per host buffer then
      * just generate one or but correct one in place
@@ -367,13 +445,13 @@ static int _PaPulseAudio_ProcessAudio(PaPulseAudio_Stream *stream,
 
         /* If we have written enough bytes (If output is enabled)
          * or there is no enough bytes to be for input
-         * break out from loop
+         * wait for the next time
          */
         if( (isInputCb &&
             PaUtil_GetRingBufferReadAvailable(&stream->inputRing) < pulseaudioInputBytes) ||
             pulseaudioOutputWritten >= length )
         {
-            break;
+            return ret;
         }
 
         if(  stream->outputStream )
@@ -447,17 +525,18 @@ static int _PaPulseAudio_ProcessAudio(PaPulseAudio_Stream *stream,
         hostFrameCount =
                 PaUtil_EndBufferProcessing( &stream->bufferProcessor,
                                             &ret );
+        stream->callbackResult = ret;
 
         PaUtil_EndCpuLoadMeasurement( &stream->cpuLoadMeasurer,
                                       hostFrameCount );
 
         /*
          * pa_stream_begin_write gives pointer to ring
-         * buffer in Pulseaudio. WhenPaUtil_EndBufferProcessing
-         * returns paContinue then is ok to write output.
+         * buffer in Pulseaudio. When PaUtil_EndBufferProcessing
+         * returns paContinue or paComplete then is ok to write
+         * output.
          *
-         * When it's something else than paContinue
-         * then we have to cancel writing with
+         * When it returns paAbort then we have to cancel writing
          * with pa_stream_cancel_write.
          *
          * If there is no space in output ringbuffer or for
@@ -465,7 +544,7 @@ static int _PaPulseAudio_ProcessAudio(PaPulseAudio_Stream *stream,
          * is NULL then we just get out of loop as there is not much
          * we can't do
          */
-        if( ret == paContinue && isOutputCb && bufferData )
+        if( ret != paAbort && isOutputCb && bufferData )
         {
             if( pa_stream_write( stream->outputStream,
                                  bufferData,
@@ -480,7 +559,7 @@ static int _PaPulseAudio_ProcessAudio(PaPulseAudio_Stream *stream,
 
             pulseaudioOutputWritten += pulseaudioOutputBytes;
         }
-        else if( ret != paContinue && isOutputCb && bufferData )
+        else if( ret == paAbort && isOutputCb && bufferData )
         {
             pa_stream_cancel_write( stream->outputStream );
             bufferData = NULL;
@@ -488,12 +567,14 @@ static int _PaPulseAudio_ProcessAudio(PaPulseAudio_Stream *stream,
         else if( isOutputCb && !bufferData )
         {
             ret = -1;
-            stream->isActive = 0;
+            _PaPulseAudio_StreamFinished( stream );
             return _PaPulseaudio_WriteZero( stream,
                                             (length - pulseaudioOutputWritten) );
         }
     }
-    while( ret == paContinue );
+    while( !_PaPulseAudio_IsCallbackDone( stream ) );
+
+    _PaPulseAudio_EndStream( stream );
 
     return ret;
 }
@@ -770,6 +851,7 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
     stream->inputBufferAttr.minreq = (uint32_t)-1;
 
     stream->outputUnderflows = 0;
+    stream->callbackResult = paContinue;
     PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
 
     pa_stream_flags_t pulseaudioStreamFlags = PA_STREAM_INTERPOLATE_TIMING |
@@ -857,6 +939,17 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
             && pa_stream_is_corked( stream->outputStream ) )
         {
             PaPulseAudio_Lock( pulseaudioHostApi->mainloop );
+
+            /* If callback ended the stream last time then output buffer
+             * is empty. Pulseaudio has already requested data for it and
+             * won't call the write callback again before it gets some
+             */
+            if( stream->bufferProcessor.streamCallback && !stream->inputStream )
+            {
+                _PaPulseaudio_WriteZero( stream,
+                                         pa_stream_writable_size( stream->outputStream ) );
+            }
+
             pulseaudioOperation = pa_stream_cork( stream->outputStream,
                                             0,
                                             PaPulseAudio_CorkSuccessCb,
@@ -986,8 +1079,44 @@ static PaError RequestStop( PaPulseAudio_Stream * stream,
     PaError ret = paNoError;
     PaPulseAudio_HostApiRepresentation *pulseaudioHostApi = stream->hostapi;
     pa_operation *pulseaudioOperation = NULL;
+    int wasActive = 0;
+    /* It takes about the latency to play the output buffer. Don't wait
+     * much longer than that as nothing is played if sink is suspended
+     */
+    int64_t waitUSecs = (int64_t) stream->suggestedLatencyUSecs + (3 * 1000000);
+    const int32_t sleepUSecs = 1000;
 
     PaPulseAudio_Lock( pulseaudioHostApi->mainloop );
+
+    /* If callback has returned paComplete then wait until everything
+     * is played
+     */
+    while( !abort
+           && waitUSecs > 0
+           && stream->isActive
+           && stream->callbackResult != paContinue
+           && ( !stream->outputStream
+                || PA_STREAM_IS_GOOD( pa_stream_get_state( stream->outputStream ) ) )
+           && ( !stream->inputStream
+                || PA_STREAM_IS_GOOD( pa_stream_get_state( stream->inputStream ) ) ) )
+    {
+        PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
+        usleep( sleepUSecs );
+        waitUSecs -= sleepUSecs;
+        PaPulseAudio_Lock( pulseaudioHostApi->mainloop );
+    }
+
+    /* If output is not drained by now then its callback must not end
+     * the stream anymore as it can be started again
+     */
+    if( stream->drainOperation )
+    {
+        pa_operation_cancel( stream->drainOperation );
+        pa_operation_unref( stream->drainOperation );
+        stream->drainOperation = NULL;
+    }
+
+    wasActive = stream->isActive;
 
     /* Wait for stream to be stopped */
     stream->isActive = 0;
@@ -1014,6 +1143,12 @@ static PaError RequestStop( PaPulseAudio_Stream * stream,
     PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
     stream->pulseaudioIsActive = 0;
     stream->pulseaudioIsStopped = 1;
+
+    /* If callback ended the stream then client has been told already */
+    if( wasActive )
+    {
+        _PaPulseAudio_StreamFinished( stream );
+    }
 
     return ret;
 }

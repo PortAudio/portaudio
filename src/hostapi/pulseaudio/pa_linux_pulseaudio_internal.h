@@ -169,6 +169,14 @@ typedef struct PaPulseAudio_Stream
     volatile sig_atomic_t pulseaudioIsActive;
     volatile sig_atomic_t pulseaudioIsStopped;
 
+    /* Last return value of the stream callback. When it's something else
+     * than paContinue the callback is not called anymore, but isActive
+     * stays 1 until everything that callback has generated is played.
+     */
+    int callbackResult;
+
+    /* Waits for the output to be played after paComplete, otherwise NULL */
+    pa_operation *drainOperation;
 }
 PaPulseAudio_Stream;
 
