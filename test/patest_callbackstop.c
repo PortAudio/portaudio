@@ -62,6 +62,7 @@ typedef struct
     unsigned long generatedFramesCount;
     volatile int callbackReturnedPaComplete;
     volatile int callbackInvokedAfterReturningPaComplete;
+    volatile int streamFinishedCallbackCount;
     char message[100];
 }
 TestData;
@@ -120,6 +121,7 @@ static int TestCallback( const void *input, void *output,
 static void StreamFinished( void* userData )
 {
     TestData *data = (TestData *) userData;
+    data->streamFinishedCallbackCount++;
     printf( "Stream Completed: %s\n", data->message );
 }
 
@@ -204,6 +206,7 @@ int main(void)
         data.generatedFramesCount = 0;
         data.callbackReturnedPaComplete = 0;
         data.callbackInvokedAfterReturningPaComplete = 0;
+        data.streamFinishedCallbackCount = 0;
         sprintf( data.message, "Loop: %d", i );
 
         if( (err = CheckActiveStopped(stream, 0, 1, __LINE__)) < 0 ) goto error;
@@ -263,6 +266,12 @@ int main(void)
         if( err != paNoError ) goto error;
 
         if( (err = CheckActiveStopped(stream, 0, 1, __LINE__)) < 0 ) goto error;
+
+        if( data.streamFinishedCallbackCount != 1 )
+        {
+            printf( "TEST FAILED: Stream finished callback was called %d times, expected 1.\n",
+                    data.streamFinishedCallbackCount );
+        }
 
         printf( "sleeping for 1 second...\n" );
         Pa_Sleep( 1000 );
