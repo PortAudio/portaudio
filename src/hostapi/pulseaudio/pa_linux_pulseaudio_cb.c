@@ -687,41 +687,24 @@ PaError PaPulseAudio_CloseStreamCb( PaStream * s )
 PaError _PaPulseAudio_WaitStreamState( pa_threaded_mainloop *mainloop, pa_stream * stream )
 {
     pa_stream_state_t state = PA_STREAM_UNCONNECTED;
-    unsigned int wait = 0;
     PaError result = paNoError;
 
-    while( wait < 1000 )
+    /* pa_threaded_mainloop_wait() may only be called with the lock held.
+     * It releases the lock while waiting. PaPulseAudio_StreamStateCb()
+     * signals when the state changes.
+     */
+    PaPulseAudio_Lock( mainloop );
+    while( ( state = pa_stream_get_state( stream ) ) == PA_STREAM_CREATING )
     {
         pa_threaded_mainloop_wait( mainloop );
-        PaPulseAudio_Lock( mainloop );
-        state = pa_stream_get_state( stream );
-        PaPulseAudio_UnLock( mainloop );
+    }
+    PaPulseAudio_UnLock( mainloop );
 
-        switch(state)
-        {
-            case PA_STREAM_READY:
-                result = paNoError;
-                wait = 10000;
-                break;
-            case PA_STREAM_FAILED:
-                PA_DEBUG( ("Portaudio %s: Creating stream failed. (PA_STREAM_FAILED)",
-                           __FUNCTION__) );
-                result = paNotInitialized;
-                wait = 10000;
-                break;
-            case PA_STREAM_TERMINATED:
-                PA_DEBUG( ("Portaudio %s: Stream terminated. (PA_STREAM_TERMINATED)",
-                           __FUNCTION__) );
-                result = paNotInitialized;
-                wait = 10000;
-                break;
-        }
-
-        /* Creating can take some time */
-        if( state != PA_STREAM_CREATING )
-        {
-            wait ++;
-        }
+    if( state != PA_STREAM_READY )
+    {
+        PA_DEBUG( ("Portaudio %s: Creating stream failed. (state %d)\n",
+                   __FUNCTION__, state) );
+        result = paNotInitialized;
     }
 
     return result;
