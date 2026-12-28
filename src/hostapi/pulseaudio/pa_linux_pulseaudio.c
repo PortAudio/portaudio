@@ -1412,6 +1412,7 @@ PaTime GetStreamTime( PaStream * s )
                                          &timeInfo,
                                          0 ) == -PA_ERR_NODATA )
         {
+            PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
             return 0;
         }
     }
@@ -1422,6 +1423,7 @@ PaTime GetStreamTime( PaStream * s )
                                          &timeInfo,
                                          1 )  == -PA_ERR_NODATA )
         {
+            PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
             return 0;
         }
     }
