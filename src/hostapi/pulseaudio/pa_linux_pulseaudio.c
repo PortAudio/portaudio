@@ -525,6 +525,10 @@ void PaPulseAudio_StreamStateCb( pa_stream * s,
 
             break;
     }
+
+    /* Wake up _PaPulseAudio_WaitStreamState() */
+    pa_threaded_mainloop_signal( stream->mainloop,
+                                 0 );
 }
 
 /* If stream is underflowed then this callback is called
