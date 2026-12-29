@@ -727,6 +727,55 @@ PaError _PaPulseAudio_WaitStreamState( pa_threaded_mainloop *mainloop, pa_stream
     return result;
 }
 
+/* Pause (cork = 1) or resume (cork = 0) a connected stream and wait until
+ * the server has done it
+ */
+static void _PaPulseAudio_CorkStream( PaPulseAudio_Stream *stream,
+                                      pa_stream *pulseaudioStream,
+                                      int cork )
+{
+    pa_operation *pulseaudioOperation = NULL;
+
+    PaPulseAudio_Lock( stream->mainloop );
+    if( pa_stream_get_state( pulseaudioStream ) == PA_STREAM_READY
+        && pa_stream_is_corked( pulseaudioStream ) != cork )
+    {
+        pulseaudioOperation = pa_stream_cork( pulseaudioStream,
+                                              cork,
+                                              PaPulseAudio_CorkSuccessCb,
+                                              stream );
+    }
+    PaPulseAudio_UnLock( stream->mainloop );
+
+    if( pulseaudioOperation )
+    {
+        PaPulseAudio_ReleaseOperation( stream->hostapi,
+                                       &pulseaudioOperation );
+    }
+}
+
+/* Throw away everything that is still buffered in a connected stream */
+static void _PaPulseAudio_FlushStream( PaPulseAudio_Stream *stream,
+                                       pa_stream *pulseaudioStream )
+{
+    pa_operation *pulseaudioOperation = NULL;
+
+    PaPulseAudio_Lock( stream->mainloop );
+    if( pa_stream_get_state( pulseaudioStream ) == PA_STREAM_READY )
+    {
+        pulseaudioOperation = pa_stream_flush( pulseaudioStream,
+                                               PaPulseAudio_StreamSuccessCb,
+                                               stream );
+    }
+    PaPulseAudio_UnLock( stream->mainloop );
+
+    if( pulseaudioOperation )
+    {
+        PaPulseAudio_ReleaseOperation( stream->hostapi,
+                                       &pulseaudioOperation );
+    }
+}
+
 PaError PaPulseAudio_StartStreamCb( PaStream * s )
 {
     PaError ret = paNoError;
@@ -779,7 +828,16 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
                                  PA_STREAM_NO_REMAP_CHANNELS |
                                  PA_STREAM_DONT_MOVE;
 
-    if( stream->inputStream )
+    /* If input has been started before then it's still connected. In that
+     * case it's just corked and is resumed when everything else is ready
+     */
+    if( stream->inputStream
+        && pa_stream_get_state( stream->inputStream ) == PA_STREAM_READY )
+    {
+        /* Don't mix old input with new one */
+        PaUtil_FlushRingBuffer( &stream->inputRing );
+    }
+    else if( stream->inputStream )
     {
         /* Default input reads 65,535 bytes setting fragsize
          * fragments request to smaller chunks of data so it's
@@ -954,9 +1012,13 @@ PaError PaPulseAudio_StartStreamCb( PaStream * s )
      */
     if( stream->inputStream )
     {
+        PaPulseAudio_Lock( pulseaudioHostApi->mainloop );
         pa_stream_set_read_callback( stream->inputStream,
                                      PaPulseAudio_StreamRecordCb,
                                      stream );
+        PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
+
+        _PaPulseAudio_CorkStream( stream, stream->inputStream, 0 );
     }
 
     /* Allways unlock.. so we don't get locked */
@@ -985,7 +1047,6 @@ static PaError RequestStop( PaPulseAudio_Stream * stream,
 {
     PaError ret = paNoError;
     PaPulseAudio_HostApiRepresentation *pulseaudioHostApi = stream->hostapi;
-    pa_operation *pulseaudioOperation = NULL;
 
     PaPulseAudio_Lock( pulseaudioHostApi->mainloop );
 
@@ -993,25 +1054,35 @@ static PaError RequestStop( PaPulseAudio_Stream * stream,
     stream->isActive = 0;
     stream->isStopped = 1;
 
-    /* Test if there is something that we can play */
-    if( stream->outputStream
-        && pa_stream_get_state( stream->outputStream ) == PA_STREAM_READY
-        && !pa_stream_is_corked( stream->outputStream )
-        && !abort )
+    /* No more input after this. StartStream() sets the callback again */
+    if( stream->inputStream )
     {
-        pulseaudioOperation = pa_stream_cork( stream->outputStream,
-                                              1,
-                                              PaPulseAudio_CorkSuccessCb,
-                                              stream );
+        pa_stream_set_read_callback( stream->inputStream,
+                                     NULL,
+                                     NULL );
+    }
+    PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
 
-        PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
-        PaPulseAudio_ReleaseOperation( pulseaudioHostApi,
-                                       &pulseaudioOperation );
-        PaPulseAudio_Lock( pulseaudioHostApi->mainloop );
+    /* Streams stay connected, so they only have to be resumed when
+     * the stream is started again
+     */
+    if( stream->outputStream )
+    {
+        _PaPulseAudio_CorkStream( stream, stream->outputStream, 1 );
+
+        /* When aborting, don't play the rest after the next start */
+        if( abort )
+        {
+            _PaPulseAudio_FlushStream( stream, stream->outputStream );
+        }
     }
 
-    requeststop_error:
-    PaPulseAudio_UnLock( pulseaudioHostApi->mainloop );
+    if( stream->inputStream )
+    {
+        _PaPulseAudio_CorkStream( stream, stream->inputStream, 1 );
+        _PaPulseAudio_FlushStream( stream, stream->inputStream );
+    }
+
     stream->pulseaudioIsActive = 0;
     stream->pulseaudioIsStopped = 1;
 
