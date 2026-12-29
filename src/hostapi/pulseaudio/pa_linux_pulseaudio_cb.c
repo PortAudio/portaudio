@@ -239,31 +239,46 @@ void _PaPulseAudio_Read( PaPulseAudio_Stream *stream,
 static int _PaPulseaudio_WriteZero(PaPulseAudio_Stream *stream,
                                     int32_t length)
 {
-    size_t tmpSize = length;
+    size_t tmpSize = 0;
     int ret = paContinue;
     void *bufferData = NULL;
 
-    if( length <= 0)
+    /* Pulseaudio can hand out less memory than requested. Everything has to
+     * be filled, as playing doesn't start before there is enough data and
+     * it's not requested again
+     */
+    while( length > 0 )
     {
-        return ret;
+        tmpSize = length;
+        bufferData = NULL;
+
+        /* Prepare memory to make it faster to output stuff */
+        if( pa_stream_begin_write( stream->outputStream, &bufferData, &tmpSize )
+            || !bufferData
+            || !tmpSize )
+        {
+            PA_DEBUG( ("Portaudio %s: Can't output to stream!\n",
+            __FUNCTION__) );
+            return paUnanticipatedHostError;
+        }
+
+        memset( bufferData, 0x00, tmpSize);
+
+        if( pa_stream_write( stream->outputStream,
+                             bufferData,
+                             tmpSize,
+                             NULL,
+                             0,
+                             PA_SEEK_RELATIVE ) )
+        {
+            PA_DEBUG( ("Portaudio %s: Can't write audio!\n",
+                      __FUNCTION__) );
+            return paUnanticipatedHostError;
+        }
+
+        length -= tmpSize;
     }
 
-    /* Prepare memory to make it faster to output stuff */
-    if( pa_stream_begin_write( stream->outputStream, &bufferData, &tmpSize ) )
-    {
-        PA_DEBUG( ("Portaudio %s: Can't output to stream!\n",
-        __FUNCTION__) );
-        return paUnanticipatedHostError;
-    }
-
-    memset( bufferData, 0x00, tmpSize);
-
-    pa_stream_write( stream->outputStream,
-                     bufferData,
-                     tmpSize,
-                     NULL,
-                     0,
-                     PA_SEEK_RELATIVE );
     return ret;
 }
 
