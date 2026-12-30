@@ -161,6 +161,7 @@ typedef struct
     int parentWaiting;
     int stopRequested;
     int locked;
+    int threadJoined;               /* pthread_join() has succeeded */
     PaUnixMutex mtx;
     pthread_cond_t cond;
     PaUtilClockId condClockId;
@@ -206,6 +207,8 @@ PaError PaUnixThread_New( PaUnixThread* self, void* (*threadFunc)( void* ), void
         int rtSched );
 
 /** Terminate thread.
+ *
+ * Once the thread has been joined, further calls do nothing and return paNoError.
  *
  * @param wait: If true, request that background thread stop and wait until it does, else cancel it.
  * @param exitResult: If non-null this will upon return contain the exit status of the thread.

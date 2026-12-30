@@ -385,6 +385,9 @@ PaError PaUnixThread_Terminate( PaUnixThread* self, int wait, PaError* exitResul
         *exitResult = paNoError;
     }
 
+    if( self->threadJoined )
+        return paNoError;
+
     /* Only kill the thread if it isn't in the process of stopping (flushing adaptation buffers) */
     /* TODO: Make join time out */
     self->stopRequested = wait;
@@ -398,6 +401,7 @@ PaError PaUnixThread_Terminate( PaUnixThread* self, int wait, PaError* exitResul
     }
     PA_DEBUG(( "%s: Joining thread %d\n", __FUNCTION__, self->thread ));
     PA_ENSURE_SYSTEM( pthread_join( self->thread, &pret ), 0 );
+    self->threadJoined = 1;
 
 #ifdef PTHREAD_CANCELED
     if( pret && PTHREAD_CANCELED != pret )
