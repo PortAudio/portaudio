@@ -432,6 +432,7 @@ struct __PaProcessThreadInfo
     unsigned long               timeout;
     unsigned                    captureHead;
     unsigned                    captureTail;
+    unsigned                    captureNext;    /* WaveCyclic: index of the oldest packet submitted to the driver */
     unsigned                    renderHead;
     unsigned                    renderTail;
     PaIOPacket                  capturePackets[4];
@@ -6556,9 +6557,29 @@ static PaError PaPinCaptureEventHandler_WaveCyclic(PaProcessThreadInfo* pInfo, u
 {
     PaError result = paNoError;
     ring_buffer_size_t frameCount;
-    DATAPACKET* packet = pInfo->stream->capture.packets + eventIndex;
+    const unsigned noOfPackets = pInfo->stream->capture.noOfPackets;
+    DATAPACKET* packet;
+    unsigned i;
 
-    assert( eventIndex < pInfo->stream->capture.noOfPackets );
+    assert( eventIndex < noOfPackets );
+
+    /* The driver completes the packets in the order in which they were submitted. If several packets are complete,
+     * WaitForMultipleObjects() returns the lowest index, which is not necessarily the oldest packet, and adjacent
+     * buffers would be swapped in the ring buffer. Therefore look for the oldest complete packet here.
+     * The events are manual-reset, so that testing them does not consume them. DataUsed alone is not sufficient,
+     * since it may be stale after the stream has been restarted.
+     */
+    for (i = 0; i < noOfPackets; ++i)
+    {
+        const unsigned index = (pInfo->captureNext + i) % noOfPackets;
+        packet = pInfo->stream->capture.packets + index;
+        if (packet->Header.DataUsed != 0 && WaitForSingleObject(packet->Signal.hEvent, 0) == WAIT_OBJECT_0)
+        {
+            eventIndex = index;
+            break;
+        }
+    }
+    packet = pInfo->stream->capture.packets + eventIndex;
 
     if (packet->Header.DataUsed == 0)
     {
@@ -6578,6 +6599,7 @@ static PaError PaPinCaptureEventHandler_WaveCyclic(PaProcessThreadInfo* pInfo, u
 
         PA_HP_TRACE((pInfo->stream->hLog, ">>> Capture event: idx=%u (frames=%u)", eventIndex, frameCount));
         ++pInfo->captureHead;
+        pInfo->captureNext = (eventIndex + 1) % noOfPackets;
     }
 
     --pInfo->pending; /* This needs to be done in either case */
